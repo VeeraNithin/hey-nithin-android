@@ -24,7 +24,7 @@ object AgentOrchestrator {
         listOf(
             ChatMessage(
                 isUser = false,
-                text = "Hey! I'm Hey Nithin. Tap the mic to talk, ask me to control any app, or schedule an AI task."
+                text = "Hey! I'm Hey Nithin. Tap the mic to talk in Telugu, Tenglish, or English!"
             )
         )
     )
@@ -53,16 +53,14 @@ object AgentOrchestrator {
             val store = SettingsAndMemoryStore(context)
             val taskManager = TaskManager(context)
 
-            val lower = text.lowercase()
-            if (lower.startsWith("open youtube and search ") || lower.startsWith("search youtube for ")) {
-                val query = text.substringAfter("search ", "").removePrefix("for ").trim()
-                if (query.isNotEmpty()) {
-                    LocalFastSkills.openYouTubeSearch(context, query)
-                    replyAndFinish("Opening YouTube search for $query.", "FAST_SKILL", store, keepListening = false)
-                    return@launch
-                }
+            // Tier-1 Instant Local Fast-Path (Telugu + Tenglish + English, zero API key needed)
+            val fastResult = tryFastLocalCommand(context, text)
+            if (fastResult != null) {
+                replyAndFinish(fastResult.first, fastResult.second, store, keepListening = false)
+                return@launch
             }
 
+            // Tier-2 Multi-Step AI Agent Loop
             val brain = BrainEngine(store)
             val history = mutableListOf<String>()
 
@@ -96,6 +94,59 @@ object AgentOrchestrator {
                 delay(900L)
             }
         }
+    }
+
+    private fun tryFastLocalCommand(context: Context, raw: String): Pair<String, String>? {
+        val lower = raw.lowercase().trim()
+
+        // YouTube search fast-path
+        if (lower.startsWith("open youtube and search ") || lower.startsWith("search youtube for ")) {
+            val query = raw.substringAfter("search ", "").removePrefix("for ").trim()
+            if (query.isNotEmpty()) {
+                LocalFastSkills.openYouTubeSearch(context, query)
+                return Pair("Opening YouTube search for $query.", "FAST_SKILL")
+            }
+        }
+
+        // Telugu + Tenglish + English instant app launchers
+        val appShortcuts = listOf(
+            listOf("యూట్యూబ్", "youtube") to "YouTube",
+            listOf("వాట్సాప్", "whatsapp") to "WhatsApp",
+            listOf("క్రోమ్", "chrome") to "Chrome",
+            listOf("ఇన్స్టాగ్రామ్", "instagram", "ఇంస్టా") to "Instagram",
+            listOf("కెమెరా", "camera") to "Camera",
+            listOf("సెట్టింగ్స్", "settings") to "Settings",
+            listOf("మ్యాప్స్", "maps") to "Maps",
+            listOf("జీమెయిల్", "gmail") to "Gmail"
+        )
+
+        val wantsOpen = lower.contains("open") || lower.contains("ఓపెన్") || lower.contains("తెరువు") || lower.contains("పెట్టు") || lower.contains("తీయి")
+        if (wantsOpen) {
+            for ((keywords, appName) in appShortcuts) {
+                if (keywords.any { lower.contains(it) }) {
+                    val ok = LocalFastSkills.openAppByName(context, appName)
+                    if (ok) {
+                        val reply = if (raw.any { it in '\u0C00'..'\u0C7F' }) "$appName ఓపెన్ చేస్తున్నా!" else "Opening $appName!"
+                        return Pair(reply, "OPENED $appName")
+                    }
+                }
+            }
+        }
+
+        // Navigation fast-path
+        val acc = HeyNithinAccessibilityService.instance
+        if (acc != null) {
+            if (lower == "go back" || lower == "back" || lower == "బ్యాక్" || lower == "వెనక్కి") {
+                acc.goBack()
+                return Pair("Going back.", "BACK")
+            }
+            if (lower == "go home" || lower == "home" || lower == "హోమ్") {
+                acc.goHome()
+                return Pair("Going home.", "HOME")
+            }
+        }
+
+        return null
     }
 
     fun approvePendingAction(context: Context) {

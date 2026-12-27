@@ -84,7 +84,7 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
         }
 
         val rawText = when (store.brainMode) {
-            BrainMode.GEMINI_FREE -> callGemini(buildSystemPrompt(), userPrompt)
+            BrainMode.GEMINI_FREE -> callGeminiWithFallback(buildSystemPrompt(), userPrompt)
             BrainMode.OPENROUTER -> callOpenAICompatible(
                 url = "https://openrouter.ai/api/v1/chat/completions",
                 apiKey = store.openRouterApiKey,
@@ -104,53 +104,70 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
         parseDecision(rawText)
     }
 
-    private fun callGemini(systemPrompt: String, userPrompt: String): String {
+    private fun callGeminiWithFallback(systemPrompt: String, userPrompt: String): String {
         val apiKey = store.geminiApiKey
         if (apiKey.isBlank()) {
             return """{"speak":"Please add your free Google AI Studio API key in Setup first.","action":"chat_only"}"""
         }
-        val model = store.geminiModel
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
 
-        val bodyJson = JsonObject().apply {
-            add("system_instruction", JsonObject().apply {
-                add("parts", JsonArray().apply {
-                    add(JsonObject().apply { addProperty("text", systemPrompt) })
-                })
-            })
-            add("contents", JsonArray().apply {
-                add(JsonObject().apply {
-                    addProperty("role", "user")
+        val modelsToTry = linkedSetOf(
+            store.geminiModel,
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-4-hydrogen"
+        )
+
+        var lastCode = 0
+        var lastError = ""
+
+        for (model in modelsToTry) {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+            val bodyJson = JsonObject().apply {
+                add("system_instruction", JsonObject().apply {
                     add("parts", JsonArray().apply {
-                        add(JsonObject().apply { addProperty("text", userPrompt) })
+                        add(JsonObject().apply { addProperty("text", systemPrompt) })
                     })
                 })
-            })
-            add("generationConfig", JsonObject().apply {
-                addProperty("responseMimeType", "application/json")
-                addProperty("temperature", 0.3)
-            })
-        }
-
-        val req = Request.Builder()
-            .url(url)
-            .post(bodyJson.toString().toRequestBody(jsonMediaType))
-            .build()
-
-        client.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                return """{"speak":"Gemini API returned error ${resp.code}. Check your key or daily limit.","action":"chat_only"}"""
+                add("contents", JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("role", "user")
+                        add("parts", JsonArray().apply {
+                            add(JsonObject().apply { addProperty("text", userPrompt) })
+                        })
+                    })
+                })
+                add("generationConfig", JsonObject().apply {
+                    addProperty("responseMimeType", "application/json")
+                    addProperty("temperature", 0.3)
+                })
             }
-            val parsed = JsonParser.parseString(raw).asJsonObject
-            return parsed.getAsJsonArray("candidates")
-                ?.firstOrNull()?.asJsonObject
-                ?.getAsJsonObject("content")
-                ?.getAsJsonArray("parts")
-                ?.firstOrNull()?.asJsonObject
-                ?.get("text")?.asString
-                ?: """{"speak":"I didn't get a clear reply from Gemini.","action":"chat_only"}"""
+
+            val req = Request.Builder()
+                .url(url)
+                .post(bodyJson.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    val parsed = JsonParser.parseString(raw).asJsonObject
+                    return parsed.getAsJsonArray("candidates")
+                        ?.firstOrNull()?.asJsonObject
+                        ?.getAsJsonObject("content")
+                        ?.getAsJsonArray("parts")
+                        ?.firstOrNull()?.asJsonObject
+                        ?.get("text")?.asString
+                        ?: """{"speak":"I didn't get a clear reply from Gemini.","action":"chat_only"}"""
+                } else {
+                    lastCode = resp.code
+                    lastError = model
+                    if (resp.code != 404 && resp.code != 429 && resp.code != 503) {
+                        return """{"speak":"Gemini API error $lastCode on $model. Check your API key in Setup.","action":"chat_only"}"""
+                    }
+                }
+            }
         }
+        return """{"speak":"Gemini returned error $lastCode across free models (last: $lastError). Try OpenRouter (openrouter/free) or check your AI Studio key.","action":"chat_only"}"""
     }
 
     private fun callOpenAICompatible(
@@ -188,7 +205,8 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
         client.newCall(req).execute().use { resp ->
             val raw = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                return """{"speak":"Model server returned error ${resp.code}.","action":"chat_only"}"""
+                val hint = if (resp.code == 402) " Set model to openrouter/free for zero-cost usage." else ""
+                return """{"speak":"Model server returned error ${resp.code} ($model).$hint","action":"chat_only"}"""
             }
             val parsed = JsonParser.parseString(raw).asJsonObject
             return parsed.getAsJsonArray("choices")

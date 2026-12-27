@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -73,12 +74,15 @@ class FloatingMascotService : Service() {
 
     private fun setupFloatingMascot(store: SettingsAndMemoryStore) {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val sizePx = (64 * resources.displayMetrics.density).toInt()
+        val sizePx = (58 * resources.displayMetrics.density).toInt()
 
         mascotView = TextView(this).apply {
-            text = "🤖"
-            textSize = 26f
+            text = "HN"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            includeFontPadding = false
             gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
             background = buildOrbBackground(Color.parseColor("#1D4ED8"))
             elevation = 14f
         }
@@ -151,37 +155,37 @@ class FloatingMascotService : Service() {
             AgentOrchestrator.mascotState.collect { state ->
                 when (state) {
                     MascotState.IDLE -> {
-                        mascotView.text = "🤖"
+                        mascotView.text = "HN"
                         mascotView.background = buildOrbBackground(Color.parseColor("#1D4ED8"))
                         mascotView.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(200).start()
                     }
                     MascotState.LISTENING -> {
-                        mascotView.text = "🎙️"
+                        mascotView.text = "MIC"
                         mascotView.background = buildOrbBackground(Color.parseColor("#0891B2"))
-                        mascotView.animate().scaleX(1.16f).scaleY(1.16f).setDuration(180).start()
+                        mascotView.animate().scaleX(1.14f).scaleY(1.14f).setDuration(180).start()
                     }
                     MascotState.THINKING -> {
-                        mascotView.text = "⚡"
+                        mascotView.text = "..."
                         mascotView.background = buildOrbBackground(Color.parseColor("#7C3AED"))
                         mascotView.animate().rotationBy(360f).setDuration(600).start()
                     }
                     MascotState.SPEAKING -> {
-                        mascotView.text = "🗣️"
+                        mascotView.text = "AI"
                         mascotView.background = buildOrbBackground(Color.parseColor("#2563EB"))
                     }
                     MascotState.ACTING -> {
-                        mascotView.text = "🚀"
+                        mascotView.text = "GO"
                         mascotView.background = buildOrbBackground(Color.parseColor("#4F46E5"))
                     }
                     MascotState.SUCCESS -> {
-                        mascotView.text = "🎉"
+                        mascotView.text = "OK"
                         mascotView.background = buildOrbBackground(Color.parseColor("#16A34A"))
-                        mascotView.animate().scaleX(1.22f).scaleY(1.22f).setDuration(200).start()
+                        mascotView.animate().scaleX(1.18f).scaleY(1.18f).setDuration(200).start()
                     }
                     MascotState.ERROR -> {
-                        mascotView.text = "😵"
+                        mascotView.text = "!"
                         mascotView.background = buildOrbBackground(Color.parseColor("#DC2626"))
-                        mascotView.animate().rotation(25f).setDuration(200).start()
+                        mascotView.animate().rotation(20f).setDuration(200).start()
                     }
                 }
             }

@@ -22,7 +22,12 @@ class SettingsAndMemoryStore(context: Context) {
         set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
 
     var geminiModel: String
-        get() = prefs.getString("gemini_model", "gemini-2.5-flash") ?: "gemini-2.5-flash"
+        get() {
+            val saved = prefs.getString("gemini_model", "gemini-3.5-flash-lite") ?: "gemini-3.5-flash-lite"
+            return if (saved.isBlank() || saved == "gemini-2.5-flash" || saved == "gemini-1.5-flash") {
+                "gemini-3.5-flash-lite"
+            } else saved
+        }
         set(value) = prefs.edit().putString("gemini_model", value.trim()).apply()
 
     var openRouterApiKey: String
@@ -30,7 +35,10 @@ class SettingsAndMemoryStore(context: Context) {
         set(value) = prefs.edit().putString("openrouter_api_key", value.trim()).apply()
 
     var openRouterModel: String
-        get() = prefs.getString("openrouter_model", "openrouter/auto") ?: "openrouter/auto"
+        get() {
+            val saved = prefs.getString("openrouter_model", "openrouter/free") ?: "openrouter/free"
+            return if (saved.isBlank() || saved == "openrouter/auto") "openrouter/free" else saved
+        }
         set(value) = prefs.edit().putString("openrouter_model", value.trim()).apply()
 
     var customBaseUrl: String
