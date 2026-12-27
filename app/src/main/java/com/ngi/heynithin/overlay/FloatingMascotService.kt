@@ -1,5 +1,6 @@
 package com.ngi.heynithin.overlay
 
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
@@ -23,10 +24,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 class FloatingMascotService : Service() {
+
+    companion object {
+        const val ACTION_STOP = "com.ngi.heynithin.ACTION_STOP_PILOT"
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning
+    }
 
     private lateinit var windowManager: WindowManager
     private lateinit var mascotView: ImageView
@@ -34,8 +44,17 @@ class FloatingMascotService : Service() {
     private lateinit var voiceManager: VoiceConversationManager
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
     override fun onCreate() {
         super.onCreate()
+        _isRunning.value = true
         startForegroundNotification()
 
         val store = SettingsAndMemoryStore(this)
@@ -63,10 +82,21 @@ class FloatingMascotService : Service() {
     }
 
     private fun startForegroundNotification() {
+        val stopIntent = Intent(this, FloatingMascotService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPending = PendingIntent.getService(
+            this,
+            0,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notif = NotificationCompat.Builder(this, HeyNithinApp.CHANNEL_OVERLAY)
             .setSmallIcon(R.drawable.ic_ngi_notif)
             .setContentTitle("Hey Nithin · NGI AI")
-            .setContentText("Tap the floating NGI pilot to talk.")
+            .setContentText("Tap orb to talk · Tap Close to hide")
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Close Pilot", stopPending)
             .setOngoing(true)
             .build()
         startForeground(101, notif)
@@ -193,6 +223,7 @@ class FloatingMascotService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        _isRunning.value = false
         serviceScope.cancel()
         voiceManager.destroy()
         runCatching { windowManager.removeView(mascotView) }
