@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hey Nithin</string>
+    <string name="accessibility_service_label">Hey Nithin AI Agent</string>
+    <string name="accessibility_service_description">Allows Hey Nithin to read on-screen UI elements and tap, type, or scroll apps hands-free when you ask. Banking and UPI apps are blocked by default for safety.</string>
+</resources>
