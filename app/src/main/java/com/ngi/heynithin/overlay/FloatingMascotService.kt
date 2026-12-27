@@ -7,13 +7,13 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.widget.TextView
+import android.widget.ImageView
 import androidx.core.app.NotificationCompat
 import com.ngi.heynithin.HeyNithinApp
+import com.ngi.heynithin.R
 import com.ngi.heynithin.agent.AgentOrchestrator
 import com.ngi.heynithin.memory.SettingsAndMemoryStore
 import com.ngi.heynithin.model.MascotState
@@ -29,7 +29,7 @@ import kotlin.math.abs
 class FloatingMascotService : Service() {
 
     private lateinit var windowManager: WindowManager
-    private lateinit var mascotView: TextView
+    private lateinit var mascotView: ImageView
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var voiceManager: VoiceConversationManager
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -64,9 +64,9 @@ class FloatingMascotService : Service() {
 
     private fun startForegroundNotification() {
         val notif = NotificationCompat.Builder(this, HeyNithinApp.CHANNEL_OVERLAY)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Hey Nithin is active")
-            .setContentText("Tap the floating pilot on screen to talk.")
+            .setSmallIcon(R.drawable.ic_ngi_notif)
+            .setContentTitle("Hey Nithin · NGI AI")
+            .setContentText("Tap the floating NGI pilot to talk.")
             .setOngoing(true)
             .build()
         startForeground(101, notif)
@@ -75,16 +75,14 @@ class FloatingMascotService : Service() {
     private fun setupFloatingMascot(store: SettingsAndMemoryStore) {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val sizePx = (58 * resources.displayMetrics.density).toInt()
+        val padPx = (12 * resources.displayMetrics.density).toInt()
 
-        mascotView = TextView(this).apply {
-            text = "HN"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
-            background = buildOrbBackground(Color.parseColor("#1D4ED8"))
-            elevation = 14f
+        mascotView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_ngi_orb)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(padPx, padPx, padPx, padPx)
+            background = buildOrbBackground(Color.parseColor("#0F172A"), Color.parseColor("#38BDF8"))
+            elevation = 16f
         }
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -155,48 +153,41 @@ class FloatingMascotService : Service() {
             AgentOrchestrator.mascotState.collect { state ->
                 when (state) {
                     MascotState.IDLE -> {
-                        mascotView.text = "HN"
-                        mascotView.background = buildOrbBackground(Color.parseColor("#1D4ED8"))
+                        mascotView.background = buildOrbBackground(Color.parseColor("#0F172A"), Color.parseColor("#38BDF8"))
                         mascotView.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(200).start()
                     }
                     MascotState.LISTENING -> {
-                        mascotView.text = "MIC"
-                        mascotView.background = buildOrbBackground(Color.parseColor("#0891B2"))
-                        mascotView.animate().scaleX(1.14f).scaleY(1.14f).setDuration(180).start()
+                        mascotView.background = buildOrbBackground(Color.parseColor("#0C4A6E"), Color.parseColor("#22D3EE"))
+                        mascotView.animate().scaleX(1.16f).scaleY(1.16f).setDuration(180).start()
                     }
                     MascotState.THINKING -> {
-                        mascotView.text = "..."
-                        mascotView.background = buildOrbBackground(Color.parseColor("#7C3AED"))
+                        mascotView.background = buildOrbBackground(Color.parseColor("#2E1065"), Color.parseColor("#A78BFA"))
                         mascotView.animate().rotationBy(360f).setDuration(600).start()
                     }
                     MascotState.SPEAKING -> {
-                        mascotView.text = "AI"
-                        mascotView.background = buildOrbBackground(Color.parseColor("#2563EB"))
+                        mascotView.background = buildOrbBackground(Color.parseColor("#1E3A8A"), Color.parseColor("#60A5FA"))
                     }
                     MascotState.ACTING -> {
-                        mascotView.text = "GO"
-                        mascotView.background = buildOrbBackground(Color.parseColor("#4F46E5"))
+                        mascotView.background = buildOrbBackground(Color.parseColor("#1E1B4B"), Color.parseColor("#818CF8"))
                     }
                     MascotState.SUCCESS -> {
-                        mascotView.text = "OK"
-                        mascotView.background = buildOrbBackground(Color.parseColor("#16A34A"))
+                        mascotView.background = buildOrbBackground(Color.parseColor("#064E3B"), Color.parseColor("#34D399"))
                         mascotView.animate().scaleX(1.18f).scaleY(1.18f).setDuration(200).start()
                     }
                     MascotState.ERROR -> {
-                        mascotView.text = "!"
-                        mascotView.background = buildOrbBackground(Color.parseColor("#DC2626"))
-                        mascotView.animate().rotation(20f).setDuration(200).start()
+                        mascotView.background = buildOrbBackground(Color.parseColor("#7F1D1D"), Color.parseColor("#F87171"))
+                        mascotView.animate().rotation(18f).setDuration(200).start()
                     }
                 }
             }
         }
     }
 
-    private fun buildOrbBackground(fillColor: Int): GradientDrawable {
+    private fun buildOrbBackground(fillColor: Int, strokeColor: Int): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(fillColor)
-            setStroke(4, Color.parseColor("#93C5FD"))
+            setStroke(6, strokeColor)
         }
     }
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Clean crisp NGI Signal-N mark for Floating Pilot Orb -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M7,7 L11,7 L11,25 L7,25 Z" />
+    <path
+        android:fillColor="#A5B4FC"
+        android:pathData="M21,7 L25,7 L25,25 L21,25 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M7,7 L11.5,7 L25,25 L20.5,25 Z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M26.5,5 A2,2 0 1,1 26.49,5 Z" />
+</vector>

@@ -6,6 +6,7 @@ import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.ngi.heynithin.HeyNithinApp
+import com.ngi.heynithin.R
 import com.ngi.heynithin.ai.BrainEngine
 import com.ngi.heynithin.memory.SettingsAndMemoryStore
 
@@ -42,7 +43,7 @@ class ScheduledTaskWorker(
 
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notif = NotificationCompat.Builder(applicationContext, HeyNithinApp.CHANNEL_TASKS)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_ngi_notif)
             .setContentTitle("Hey Nithin · $title")
             .setContentText(resultText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(resultText))
