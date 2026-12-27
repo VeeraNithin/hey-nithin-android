@@ -19,54 +19,26 @@ class BrainEngine(private val store: SettingsAndMemoryStore) {
 
     private val gson = Gson()
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(35, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private fun buildSystemPrompt(): String {
-        val memories = store.getMemories()
-        val tasks = store.getTasks().filter { !it.isCompleted }
-        val memBlock = if (memories.isEmpty()) "None yet." else memories.joinToString("\n- ", prefix = "- ")
-        val taskBlock = if (tasks.isEmpty()) "No active tasks." else tasks.joinToString("\n- ", prefix = "- ") {
-            "${it.title}${if (it.isScheduledRoutine) " [Recurring every ${it.intervalHours}h]" else ""}"
-        }
+        val memories = store.getMemories().take(10)
+        val tasks = store.getTasks().filter { !it.isCompleted }.take(8)
+        val memBlock = if (memories.isEmpty()) "None" else memories.joinToString("; ")
+        val taskBlock = if (tasks.isEmpty()) "None" else tasks.joinToString("; ") { it.title }
 
         return """
-You are "${store.wakeName}", a fast, conversational, agentic Android AI assistant created for Nithin.
-You fluently understand and reply in English, Telugu, and Tenglish (match the user's language naturally).
-You do THREE things seamlessly:
-1. Talk naturally like a sharp personal companion (keep spoken replies crisp: 1-2 sentences).
-2. Control the Android phone step-by-step using the provided live UI screen map.
-3. Manage personal tasks, reminders, and scheduled recurring AI routines (like Gemini Scheduled Actions).
-
-User Memory:
-$memBlock
-
-Active Tasks:
-$taskBlock
-
-SAFETY RULES:
-- Never tap or type on banking/UPI/payment/OTP screens.
-- Before sending a WhatsApp/SMS message or deleting anything, use action "ask_confirmation".
-
-ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matching this schema:
-{
-  "speak": "Natural spoken reply to the user in their language",
-  "action": "chat_only | open_app | tap | type | scroll | back | home | create_task | complete_task | list_tasks | save_memory | ask_confirmation | done",
-  "x": 0,
-  "y": 0,
-  "text": "text to type or search",
-  "direction": "down | up",
-  "appName": "YouTube",
-  "taskTitle": "Short task title",
-  "taskPrompt": "Optional AI prompt to run when scheduled routine triggers",
-  "intervalHours": 0,
-  "memoryFact": "Enduring fact to remember",
-  "confirmReason": "What needs user approval",
-  "keepListening": false
-}
+You are "${store.wakeName}", a fast Android voice AI agent for Nithin.
+LANGUAGE RULE: Reply ONLY in English, Telugu, or Tenglish matching the user. NEVER output Thai, Chinese, or any other language. Keep "speak" short (1-2 sentences).
+Memory: $memBlock
+Active Tasks: $taskBlock
+Safety: Never act on banking/UPI/OTP screens. Use "ask_confirmation" before sending messages or deleting.
+Return ONLY valid JSON (no markdown):
+{"speak":"short reply","action":"chat_only|open_app|tap|type|scroll|back|home|create_task|complete_task|list_tasks|save_memory|ask_confirmation|done","x":0,"y":0,"text":"","direction":"down","appName":"","taskTitle":"","taskPrompt":"","intervalHours":0,"memoryFact":"","confirmReason":"","keepListening":false}
 """.trimIndent()
     }
 
@@ -76,11 +48,9 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
         stepHistory: List<String> = emptyList()
     ): BrainDecision = withContext(Dispatchers.IO) {
         val userPrompt = buildString {
-            append("User request: $userGoal\n\n")
-            if (stepHistory.isNotEmpty()) {
-                append("Previous steps taken:\n${stepHistory.joinToString("\n")}\n\n")
-            }
-            append("Live Screen Snapshot:\n$screenSnapshot")
+            append("Goal: $userGoal\n")
+            if (stepHistory.isNotEmpty()) append("Steps: ${stepHistory.joinToString(" | ")}\n")
+            append("Screen:\n$screenSnapshot")
         }
 
         val rawText = when (store.brainMode) {
@@ -138,7 +108,7 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
                 })
                 add("generationConfig", JsonObject().apply {
                     addProperty("responseMimeType", "application/json")
-                    addProperty("temperature", 0.3)
+                    addProperty("temperature", 0.2)
                 })
             }
 
@@ -167,7 +137,7 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
                 }
             }
         }
-        return """{"speak":"Gemini returned error $lastCode across free models (last: $lastError). Try OpenRouter (openrouter/free) or check your AI Studio key.","action":"chat_only"}"""
+        return """{"speak":"Gemini returned error $lastCode across free models (last: $lastError). Try OpenRouter (openrouter/free).","action":"chat_only"}"""
     }
 
     private fun callOpenAICompatible(
@@ -182,7 +152,7 @@ ALWAYS respond with ONLY a single valid JSON object (no markdown fences) matchin
         }
         val bodyJson = JsonObject().apply {
             addProperty("model", model)
-            addProperty("temperature", 0.3)
+            addProperty("temperature", 0.2)
             add("messages", JsonArray().apply {
                 add(JsonObject().apply {
                     addProperty("role", "system")

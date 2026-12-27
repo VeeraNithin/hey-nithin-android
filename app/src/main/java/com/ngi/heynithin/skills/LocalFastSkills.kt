@@ -45,6 +45,28 @@ object LocalFastSkills {
         }
     }
 
+    fun openGoogleSearch(context: Context, query: String): Boolean {
+        return runCatching {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.google.com/search?q=${Uri.encode(query)}")
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun openMapsSearch(context: Context, place: String): Boolean {
+        return runCatching {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("geo:0,0?q=${Uri.encode(place)}")
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
     fun setAlarm(context: Context, hour: Int, minute: Int, label: String): Boolean {
         return runCatching {
             val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {

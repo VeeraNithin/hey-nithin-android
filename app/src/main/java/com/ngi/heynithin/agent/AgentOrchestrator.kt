@@ -24,7 +24,7 @@ object AgentOrchestrator {
         listOf(
             ChatMessage(
                 isUser = false,
-                text = "Hey! I'm Hey Nithin. Tap the mic to talk in Telugu, Tenglish, or English!"
+                text = "Hey! I'm Hey Nithin. Say 'Hey Nithin' or tap the mic in Telugu, Tenglish, or English!"
             )
         )
     )
@@ -53,7 +53,7 @@ object AgentOrchestrator {
             val store = SettingsAndMemoryStore(context)
             val taskManager = TaskManager(context)
 
-            // Tier-1 Instant Local Fast-Path (Telugu + Tenglish + English, zero API key needed)
+            // Tier-1 Instant Local Fast-Path (< 100ms, zero API wait, Telugu + Tenglish + English)
             val fastResult = tryFastLocalCommand(context, text)
             if (fastResult != null) {
                 replyAndFinish(fastResult.first, fastResult.second, store, keepListening = false)
@@ -91,24 +91,59 @@ object AgentOrchestrator {
                 }
 
                 _mascotState.value = MascotState.ACTING
-                delay(900L)
+                delay(700L)
             }
         }
     }
 
     private fun tryFastLocalCommand(context: Context, raw: String): Pair<String, String>? {
         val lower = raw.lowercase().trim()
+        val isTelugu = raw.any { it in '\u0C00'..'\u0C7F' }
 
-        // YouTube search fast-path
-        if (lower.startsWith("open youtube and search ") || lower.startsWith("search youtube for ")) {
-            val query = raw.substringAfter("search ", "").removePrefix("for ").trim()
-            if (query.isNotEmpty()) {
-                LocalFastSkills.openYouTubeSearch(context, query)
-                return Pair("Opening YouTube search for $query.", "FAST_SKILL")
+        // 1. Instant YouTube Search (English + Telugu + Tenglish, works even with Accessibility OFF!)
+        val hasYouTube = lower.contains("youtube") || lower.contains("యూట్యూబ్")
+        val searchMarkers = listOf("search for ", "search ", "సెర్చ్ ఫర్ ", "సెర్చ్ ", "వెతుకు ", "ప్లే ")
+        if (hasYouTube) {
+            for (marker in searchMarkers) {
+                if (lower.contains(marker)) {
+                    val query = raw.substringAfter(marker, "")
+                        .replace("యూట్యూబ్", "", ignoreCase = true)
+                        .replace("youtube", "", ignoreCase = true)
+                        .trim()
+                    if (query.isNotEmpty()) {
+                        LocalFastSkills.openYouTubeSearch(context, query)
+                        val reply = if (isTelugu) "యూట్యూబ్‌లో $query సెర్చ్ చేస్తున్నా!" else "Searching YouTube for $query!"
+                        return Pair(reply, "FAST_YOUTUBE")
+                    }
+                }
             }
         }
 
-        // Telugu + Tenglish + English instant app launchers
+        // 2. Instant Google Search
+        if (lower.startsWith("google ") || lower.startsWith("search google for ") || lower.startsWith("గూగుల్ లో ")) {
+            val query = raw
+                .removePrefix("search google for ")
+                .removePrefix("google ")
+                .removePrefix("గూగుల్ లో ")
+                .trim()
+            if (query.isNotEmpty()) {
+                LocalFastSkills.openGoogleSearch(context, query)
+                val reply = if (isTelugu) "గూగుల్‌లో $query వెతుకుతున్నా!" else "Searching Google for $query!"
+                return Pair(reply, "FAST_GOOGLE")
+            }
+        }
+
+        // 3. Instant Maps Search
+        if (lower.contains("maps") || lower.contains("మ్యాప్స్") || lower.startsWith("navigate to ")) {
+            val place = raw.substringAfter("to ", raw.substringAfter("maps ", "")).trim()
+            if (place.isNotEmpty() && !lower.equals("open maps") && !lower.equals("ఓపెన్ మ్యాప్స్")) {
+                LocalFastSkills.openMapsSearch(context, place)
+                val reply = if (isTelugu) "మ్యాప్స్‌లో $place చూపిస్తున్నా!" else "Opening Maps for $place!"
+                return Pair(reply, "FAST_MAPS")
+            }
+        }
+
+        // 4. Instant App Launcher (Telugu + Tenglish + English)
         val appShortcuts = listOf(
             listOf("యూట్యూబ్", "youtube") to "YouTube",
             listOf("వాట్సాప్", "whatsapp") to "WhatsApp",
@@ -117,7 +152,8 @@ object AgentOrchestrator {
             listOf("కెమెరా", "camera") to "Camera",
             listOf("సెట్టింగ్స్", "settings") to "Settings",
             listOf("మ్యాప్స్", "maps") to "Maps",
-            listOf("జీమెయిల్", "gmail") to "Gmail"
+            listOf("జీమెయిల్", "gmail") to "Gmail",
+            listOf("స్పాటిఫై", "spotify") to "Spotify"
         )
 
         val wantsOpen = lower.contains("open") || lower.contains("ఓపెన్") || lower.contains("తెరువు") || lower.contains("పెట్టు") || lower.contains("తీయి")
@@ -126,23 +162,23 @@ object AgentOrchestrator {
                 if (keywords.any { lower.contains(it) }) {
                     val ok = LocalFastSkills.openAppByName(context, appName)
                     if (ok) {
-                        val reply = if (raw.any { it in '\u0C00'..'\u0C7F' }) "$appName ఓపెన్ చేస్తున్నా!" else "Opening $appName!"
+                        val reply = if (isTelugu) "$appName ఓపెన్ చేస్తున్నా!" else "Opening $appName!"
                         return Pair(reply, "OPENED $appName")
                     }
                 }
             }
         }
 
-        // Navigation fast-path
+        // 5. Instant Navigation
         val acc = HeyNithinAccessibilityService.instance
         if (acc != null) {
             if (lower == "go back" || lower == "back" || lower == "బ్యాక్" || lower == "వెనక్కి") {
                 acc.goBack()
-                return Pair("Going back.", "BACK")
+                return Pair(if (isTelugu) "వెనక్కి వెళ్తున్నా." else "Going back.", "BACK")
             }
             if (lower == "go home" || lower == "home" || lower == "హోమ్") {
                 acc.goHome()
-                return Pair("Going home.", "HOME")
+                return Pair(if (isTelugu) "హోమ్ స్క్రీన్‌కు వెళ్తున్నా." else "Going home.", "HOME")
             }
         }
 
@@ -229,7 +265,7 @@ object AgentOrchestrator {
             onSpeakCallback?.invoke(spoken, keepListening)
         }
         scope.launch {
-            delay(2200L)
+            delay(1800L)
             if (_mascotState.value == MascotState.SUCCESS || _mascotState.value == MascotState.ERROR) {
                 _mascotState.value = MascotState.IDLE
             }
