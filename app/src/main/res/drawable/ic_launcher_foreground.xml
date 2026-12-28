@@ -4,31 +4,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- NGI Signal-N geometric monogram (inside adaptive icon safe zone) -->
-    <!-- Left vertical pillar -->
+    <!-- Clean, bold NGI Signal-N emblem centered strictly inside adaptive icon safe zone -->
+    <!-- Left pillar -->
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M34,34 L43,34 L43,74 L34,74 Z" />
-    <!-- Right vertical pillar -->
+        android:pathData="M34,32 L43,32 L43,72 L34,72 Z" />
+    <!-- Right pillar -->
     <path
         android:fillColor="#818CF8"
-        android:pathData="M65,34 L74,34 L74,74 L65,74 Z" />
-    <!-- Diagonal signal slash -->
+        android:pathData="M65,32 L74,32 L74,72 L65,72 Z" />
+    <!-- Crisp diagonal bridge -->
     <path
         android:fillColor="#F8FAFC"
-        android:pathData="M34,34 L44,34 L74,74 L64,74 Z" />
-    <!-- AI Signal Node dot (top right) -->
-    <path
-        android:fillColor="#22D3EE"
-        android:pathData="M78,29 A4.5,4.5 0 1,1 77.99,29 Z" />
-    <!-- Subtle voice pulse bars below N -->
+        android:pathData="M34,32 L44.5,32 L74,72 L63.5,72 Z" />
+    <!-- Subtle AI voice waveform below emblem -->
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M45,80 L49,80 L49,84 L45,84 Z" />
+        android:pathData="M41,79 L45,79 L45,83 L41,83 Z" />
     <path
         android:fillColor="#22D3EE"
-        android:pathData="M52,78 L56,78 L56,86 L52,86 Z" />
+        android:pathData="M48,77 L52,77 L52,85 L48,85 Z" />
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M55,75.5 L59,75.5 L59,86.5 L55,86.5 Z" />
     <path
         android:fillColor="#818CF8"
-        android:pathData="M59,80 L63,80 L63,84 L59,84 Z" />
+        android:pathData="M62,79 L66,79 L66,83 L62,83 Z" />
 </vector>
