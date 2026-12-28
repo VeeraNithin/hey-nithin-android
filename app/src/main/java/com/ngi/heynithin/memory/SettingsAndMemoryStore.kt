@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.ngi.heynithin.model.AgentTask
 import com.ngi.heynithin.model.BrainMode
+import com.ngi.heynithin.security.SecureVault
 
 class SettingsAndMemoryStore(context: Context) {
 
@@ -18,8 +19,8 @@ class SettingsAndMemoryStore(context: Context) {
         set(value) = prefs.edit().putString("brain_mode", value.name).apply()
 
     var geminiApiKey: String
-        get() = prefs.getString("gemini_api_key", "") ?: ""
-        set(value) = prefs.edit().putString("gemini_api_key", value.trim()).apply()
+        get() = SecureVault.decrypt(prefs.getString("gemini_api_key", "") ?: "")
+        set(value) = prefs.edit().putString("gemini_api_key", SecureVault.encrypt(value.trim())).apply()
 
     var geminiModel: String
         get() {
@@ -31,8 +32,8 @@ class SettingsAndMemoryStore(context: Context) {
         set(value) = prefs.edit().putString("gemini_model", value.trim()).apply()
 
     var openRouterApiKey: String
-        get() = prefs.getString("openrouter_api_key", "") ?: ""
-        set(value) = prefs.edit().putString("openrouter_api_key", value.trim()).apply()
+        get() = SecureVault.decrypt(prefs.getString("openrouter_api_key", "") ?: "")
+        set(value) = prefs.edit().putString("openrouter_api_key", SecureVault.encrypt(value.trim())).apply()
 
     var openRouterModel: String
         get() {
@@ -42,7 +43,7 @@ class SettingsAndMemoryStore(context: Context) {
         set(value) = prefs.edit().putString("openrouter_model", value.trim()).apply()
 
     var customBaseUrl: String
-        get() = prefs.getString("custom_base_url", "http://192.168.1.10:11434/v1/chat/completions") ?: ""
+        get() = prefs.getString("custom_base_url", "http://127.0.0.1:11434/v1/chat/completions") ?: ""
         set(value) = prefs.edit().putString("custom_base_url", value.trim()).apply()
 
     var customModel: String
@@ -64,6 +65,10 @@ class SettingsAndMemoryStore(context: Context) {
     var continuousConversation: Boolean
         get() = prefs.getBoolean("continuous_convo", true)
         set(value) = prefs.edit().putBoolean("continuous_convo", value).apply()
+
+    var accessibilityDisclosureAccepted: Boolean
+        get() = prefs.getBoolean("accessibility_disclosure_accepted", false)
+        set(value) = prefs.edit().putBoolean("accessibility_disclosure_accepted", value).apply()
 
     fun getMemories(): MutableList<String> {
         val json = prefs.getString("memories_json", "[]") ?: "[]"
@@ -95,5 +100,12 @@ class SettingsAndMemoryStore(context: Context) {
 
     fun saveTasks(tasks: List<AgentTask>) {
         prefs.edit().putString("tasks_json", gson.toJson(tasks)).apply()
+    }
+
+    /**
+     * Play Store Data Safety control: wipes all local encrypted keys, memory, and tasks.
+     */
+    fun wipeAllData() {
+        prefs.edit().clear().apply()
     }
 }

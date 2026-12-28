@@ -10,6 +10,7 @@ import com.ngi.heynithin.skills.LocalFastSkills
 import com.ngi.heynithin.tasks.TaskManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,12 +20,13 @@ import kotlinx.coroutines.launch
 object AgentOrchestrator {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var activeJob: Job? = null
 
     private val _messages = MutableStateFlow<List<ChatMessage>>(
         listOf(
             ChatMessage(
                 isUser = false,
-                text = "Hey! I'm Hey Nithin. Say 'Hey Nithin' or tap the mic in Telugu, Tenglish, or English!"
+                text = "Hey! I'm Hey Nithin v3.0. Talk in Telugu, Tenglish, or English — control apps, toggle torch, set timers, dial, WhatsApp, or schedule AI routines."
             )
         )
     )
@@ -42,14 +44,28 @@ object AgentOrchestrator {
         _mascotState.value = state
     }
 
+    fun stopCurrentRun() {
+        activeJob?.cancel()
+        activeJob = null
+        _mascotState.value = MascotState.IDLE
+        appendMessage(ChatMessage(isUser = false, text = "Stopped.", actionBadge = "STOPPED"))
+    }
+
+    fun clearChat() {
+        _messages.value = listOf(
+            ChatMessage(isUser = false, text = "Chat cleared. Ready when you are!")
+        )
+    }
+
     fun handleUserCommand(context: Context, rawInput: String) {
         val text = rawInput.trim()
         if (text.isEmpty()) return
 
+        activeJob?.cancel()
         appendMessage(ChatMessage(isUser = true, text = text))
         _mascotState.value = MascotState.THINKING
 
-        scope.launch {
+        activeJob = scope.launch {
             val store = SettingsAndMemoryStore(context)
             val taskManager = TaskManager(context)
 
@@ -60,15 +76,16 @@ object AgentOrchestrator {
                 return@launch
             }
 
-            // Tier-2 Multi-Step AI Agent Loop
+            // Tier-2 Multi-Step AI Agent Loop with recent conversation context
             val brain = BrainEngine(store)
+            val recentTurns = _messages.value.takeLast(6).map { (if (it.isUser) "User: " else "AI: ") + it.text }
             val history = mutableListOf<String>()
 
             for (step in 1..6) {
                 val screenSnapshot = HeyNithinAccessibilityService.instance?.formatScreenForPrompt()
                     ?: "Accessibility service is OFF. Only conversational, task, memory, and app-launch actions are available."
 
-                val decision = brain.decide(text, screenSnapshot, history)
+                val decision = brain.decide(text, screenSnapshot, recentTurns + history)
 
                 if (decision.action == "ask_confirmation" || SafetyGuard.requiresExplicitConfirmation(decision.text)) {
                     _pendingConfirmation.value = decision
@@ -100,7 +117,46 @@ object AgentOrchestrator {
         val lower = raw.lowercase().trim()
         val isTelugu = raw.any { it in '\u0C00'..'\u0C7F' }
 
-        // 1. Instant YouTube Search (English + Telugu + Tenglish, works even with Accessibility OFF!)
+        // 1. Flashlight / Torch
+        if (lower.contains("torch on") || lower.contains("flashlight on") || lower.contains("లైట్ ఆన్") || lower.contains("టార్చ్ ఆన్")) {
+            val ok = LocalFastSkills.setTorch(context, true)
+            return Pair(if (ok) (if (isTelugu) "టార్చ్ ఆన్ చేశా!" else "Flashlight turned ON.") else "Couldn't toggle flashlight.", "TORCH_ON")
+        }
+        if (lower.contains("torch off") || lower.contains("flashlight off") || lower.contains("లైట్ ఆఫ్") || lower.contains("టార్చ్ ఆఫ్")) {
+            val ok = LocalFastSkills.setTorch(context, false)
+            return Pair(if (ok) (if (isTelugu) "టార్చ్ ఆఫ్ చేశా!" else "Flashlight turned OFF.") else "Couldn't toggle flashlight.", "TORCH_OFF")
+        }
+
+        // 2. Battery & Time Instant Queries
+        if (lower.contains("battery") || lower.contains("బ్యాటరీ")) {
+            val status = LocalFastSkills.getBatteryStatus(context)
+            return Pair(if (isTelugu) "బ్యాటరీ $status ఉంది." else "Your battery is at $status.", "BATTERY")
+        }
+        if (lower == "time" || lower.contains("what time") || lower.contains("current time") || lower.contains("టైమ్ ఎంత") || lower.contains("టైం ఎంత")) {
+            val t = LocalFastSkills.getCurrentTimeText()
+            return Pair(if (isTelugu) "ఇప్పుడు సమయం $t." else "It's $t.", "TIME")
+        }
+
+        // 3. Instant Timer (e.g., "set timer 5 minutes" / "5 నిమిషాల టైమర్")
+        if (lower.contains("timer") || lower.contains("టైమర్")) {
+            val num = Regex("\\d+").find(lower)?.value?.toIntOrNull()
+            if (num != null) {
+                val secs = if (lower.contains("sec") || lower.contains("సెకన్")) num else num * 60
+                LocalFastSkills.setTimer(context, secs, "Hey Nithin Timer")
+                return Pair(if (isTelugu) "$num నిమిషాల టైమర్ సెట్ చేశా!" else "Timer set for $num ${if (secs == num) "seconds" else "minutes"}!", "TIMER")
+            }
+        }
+
+        // 4. Instant Dialer (Play-safe ACTION_DIAL)
+        if (lower.startsWith("call ") || lower.startsWith("dial ") || lower.startsWith("కాల్ ")) {
+            val digits = raw.filter { it.isDigit() || it == '+' }
+            if (digits.length >= 6) {
+                LocalFastSkills.openDialer(context, digits)
+                return Pair(if (isTelugu) "$digits కి డయలర్ ఓపెన్ చేశా." else "Opening dialer for $digits.", "DIALER")
+            }
+        }
+
+        // 5. Instant YouTube Search
         val hasYouTube = lower.contains("youtube") || lower.contains("యూట్యూబ్")
         val searchMarkers = listOf("search for ", "search ", "సెర్చ్ ఫర్ ", "సెర్చ్ ", "వెతుకు ", "ప్లే ")
         if (hasYouTube) {
@@ -119,7 +175,7 @@ object AgentOrchestrator {
             }
         }
 
-        // 2. Instant Google Search
+        // 6. Instant Google Search
         if (lower.startsWith("google ") || lower.startsWith("search google for ") || lower.startsWith("గూగుల్ లో ")) {
             val query = raw
                 .removePrefix("search google for ")
@@ -133,7 +189,7 @@ object AgentOrchestrator {
             }
         }
 
-        // 3. Instant Maps Search
+        // 7. Instant Maps Search
         if (lower.contains("maps") || lower.contains("మ్యాప్స్") || lower.startsWith("navigate to ")) {
             val place = raw.substringAfter("to ", raw.substringAfter("maps ", "")).trim()
             if (place.isNotEmpty() && !lower.equals("open maps") && !lower.equals("ఓపెన్ మ్యాప్స్")) {
@@ -143,7 +199,7 @@ object AgentOrchestrator {
             }
         }
 
-        // 4. Instant App Launcher (Telugu + Tenglish + English)
+        // 8. Instant App Launcher
         val appShortcuts = listOf(
             listOf("యూట్యూబ్", "youtube") to "YouTube",
             listOf("వాట్సాప్", "whatsapp") to "WhatsApp",
@@ -169,7 +225,7 @@ object AgentOrchestrator {
             }
         }
 
-        // 5. Instant Navigation
+        // 9. Instant Navigation
         val acc = HeyNithinAccessibilityService.instance
         if (acc != null) {
             if (lower == "go back" || lower == "back" || lower == "బ్యాక్" || lower == "వెనక్కి") {

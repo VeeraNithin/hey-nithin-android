@@ -51,8 +51,14 @@ class HeyNithinAccessibilityService : AccessibilityService() {
 
         while (queue.isNotEmpty() && elements.size < maxItems) {
             val node = queue.removeFirst()
-            val text = node.text?.toString()?.trim().orEmpty()
-            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+
+            // Strictly skip password fields for security & Play Store compliance
+            if (node.isPassword) continue
+
+            val rawText = node.text?.toString()?.trim().orEmpty()
+            val rawDesc = node.contentDescription?.toString()?.trim().orEmpty()
+            val text = SafetyGuard.redactSensitiveText(rawText)
+            val desc = SafetyGuard.redactSensitiveText(rawDesc)
             val clickable = node.isClickable
             val editable = node.isEditable
 
@@ -85,7 +91,7 @@ class HeyNithinAccessibilityService : AccessibilityService() {
     fun formatScreenForPrompt(): String {
         val (pkg, items) = captureScreenElements()
         if (pkg.startsWith("BLOCKED_SENSITIVE_APP")) {
-            return "SCREEN_BLOCKED: User is on a protected banking/UPI/password app ($pkg). Do not tap or read."
+            return "SCREEN_BLOCKED: User is on a protected banking/UPI/authenticator app ($pkg). Do not tap or read."
         }
         if (items.isEmpty()) {
             return "App: $pkg | No readable UI nodes."
@@ -127,6 +133,7 @@ class HeyNithinAccessibilityService : AccessibilityService() {
     fun typeIntoFocusedOrFirstInput(textToType: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val target = findEditableNode(root) ?: return false
+        if (target.isPassword) return false
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, textToType)
         }
@@ -135,6 +142,7 @@ class HeyNithinAccessibilityService : AccessibilityService() {
     }
 
     private fun findEditableNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isPassword) return null
         if (node.isEditable && node.isFocused) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
