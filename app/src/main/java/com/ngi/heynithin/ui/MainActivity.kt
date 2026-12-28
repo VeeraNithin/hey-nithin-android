@@ -272,7 +272,7 @@ fun HeyNithinAppScreen(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = if (HeyNithinAccessibilityService.isRunning) "Agent Active · ngiai.me" else "Enable Accessibility · ngiai.me",
+                                    text = if (HeyNithinAccessibilityService.isRunning) "Agent Protected · v3.0" else "Setup Accessibility · v3.0",
                                     fontSize = 11.sp,
                                     color = if (HeyNithinAccessibilityService.isRunning) StatusGreen else StatusAmber
                                 )
@@ -328,7 +328,7 @@ fun HeyNithinAppScreen(
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.Tune, contentDescription = "Setup") },
+                    icon = { Icon(Icons.Default.Shield, contentDescription = "Setup") },
                     label = { Text("Setup", fontSize = 11.sp) }
                 )
             }
@@ -354,7 +354,6 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
     var typedCommand by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    // Smooth auto-scroll to newest reply
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.size - 1)
@@ -373,7 +372,7 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
     )
 
     val statusText = when (mascotState) {
-        MascotState.IDLE -> "Tap mic to speak Telugu, Tenglish, or English"
+        MascotState.IDLE -> "Encrypted Vault · Tap mic to talk"
         MascotState.LISTENING -> "Listening..."
         MascotState.THINKING -> "Thinking..."
         MascotState.SPEAKING -> "Speaking..."
@@ -391,8 +390,9 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
         else -> Color(0xFF94A3B8)
     }
 
+    val isBusy = mascotState == MascotState.THINKING || mascotState == MascotState.ACTING
+
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        // Live compact voice status bar
         Surface(
             color = SurfaceCard,
             shape = RoundedCornerShape(14.dp),
@@ -406,7 +406,7 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .scale(if (mascotState == MascotState.LISTENING || mascotState == MascotState.THINKING) pulseScale else 1f)
+                        .scale(if (mascotState == MascotState.LISTENING || isBusy) pulseScale else 1f)
                         .clip(CircleShape)
                         .background(statusColor.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center
@@ -414,13 +414,20 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
                     Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(statusColor))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(statusText, fontSize = 12.sp, color = statusColor, fontWeight = FontWeight.Medium)
+                Text(statusText, fontSize = 12.sp, color = statusColor, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                if (isBusy) {
+                    TextButton(
+                        onClick = { AgentOrchestrator.stopCurrentRun() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text("STOP", color = StatusRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 
         Spacer(Modifier.height(8.dp))
 
-        // Smooth Chat Feed
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -486,12 +493,13 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
 
         Spacer(Modifier.height(6.dp))
 
-        // Quick-Action Chips for instant 1-tap demos
         val quickPrompts = listOf(
-            "Open YouTube" to "open youtube",
             "Search NGI" to "open youtube and search Nithin Group of Industries",
-            "Open WhatsApp" to "open whatsapp",
-            "Maps" to "open maps"
+            "Torch ON" to "torch on",
+            "Torch OFF" to "torch off",
+            "Battery" to "battery",
+            "5m Timer" to "set timer 5 minutes",
+            "Time" to "what time"
         )
         Row(
             modifier = Modifier
@@ -516,7 +524,6 @@ fun VoiceChatTab(onStartVoice: () -> Unit) {
 
         Spacer(Modifier.height(6.dp))
 
-        // Polished Input Bar + Animated Mic Button
         val micScale by animateFloatAsState(
             targetValue = if (mascotState == MascotState.LISTENING) 1.12f else 1f,
             label = "micScale"
@@ -697,7 +704,7 @@ fun MemoryTab(store: SettingsAndMemoryStore) {
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         Text("Personal Memory", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
-        Text("Hey Nithin remembers your name, goals, and preferences across sessions.", fontSize = 12.sp, color = Color(0xFF94A3B8))
+        Text("Stored locally on your device — never synced to third-party servers.", fontSize = 12.sp, color = Color(0xFF94A3B8))
         Spacer(Modifier.height(12.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -783,6 +790,93 @@ fun SetupTab(store: SettingsAndMemoryStore, onToggleOverlay: () -> Unit) {
     var showOrKey by remember { mutableStateOf(false) }
     var savedBanner by remember { mutableStateOf(false) }
 
+    // Mandatory Google Play Prominent Accessibility Disclosure Dialog
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showWipeConfirm by remember { mutableStateOf(false) }
+
+    if (showAccessibilityDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showAccessibilityDisclosure = false },
+            containerColor = SurfaceCard,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = AccentCyan)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Accessibility Disclosure", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Text(
+                    "Hey Nithin uses Android's AccessibilityService API ONLY when you actively give a voice or text command to read on-screen UI labels and perform taps, typing, or scrolling for you.\n\n" +
+                    "• Banking, UPI, authenticator, and password apps are blocked.\n" +
+                    "• Password fields, OTPs, card numbers, Aadhaar, and PAN are automatically redacted before leaving your device.\n" +
+                    "• No screen data is stored on NGI servers; requests go directly to the AI API key you configure.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        store.accessibilityDisclosureAccepted = true
+                        showAccessibilityDisclosure = false
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = ObsidianBg)
+                ) { Text("Agree & Open Settings", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAccessibilityDisclosure = false }) { Text("Decline") }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = SurfaceCard,
+            title = { Text("Privacy & Security Architecture", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "• Hardware Keystore Vault: API keys are encrypted locally using Android Keystore AES-256-GCM.\n" +
+                    "• Zero NGI Telemetry: Hey Nithin does not collect analytics, ads, or personal data on external servers.\n" +
+                    "• HTTPS Enforced: All network traffic uses TLS/HTTPS.\n" +
+                    "• Full User Control: You can wipe all encrypted keys, memory, and tasks anytime.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) { Text("Got it") }
+            }
+        )
+    }
+
+    if (showWipeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showWipeConfirm = false },
+            containerColor = SurfaceCard,
+            title = { Text("Wipe All Local Data?", fontWeight = FontWeight.Bold, color = StatusRed) },
+            text = { Text("This deletes your encrypted API keys, personal memory, tasks, and chat history from this device.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        store.wipeAllData()
+                        AgentOrchestrator.clearChat()
+                        geminiKey = ""
+                        openRouterKey = ""
+                        showWipeConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = ObsidianBg)
+                ) { Text("Wipe Everything", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWipeConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -793,7 +887,7 @@ fun SetupTab(store: SettingsAndMemoryStore, onToggleOverlay: () -> Unit) {
         Text("Permissions & Controls", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
-                onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                onClick = { showAccessibilityDisclosure = true },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -829,7 +923,7 @@ fun SetupTab(store: SettingsAndMemoryStore, onToggleOverlay: () -> Unit) {
         }
 
         HorizontalDivider(color = BorderSubtle)
-        Text("AI Brain Mode", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
+        Text("AI Brain (AES-256 Encrypted Keys)", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = brainMode == BrainMode.GEMINI_FREE,
@@ -924,14 +1018,37 @@ fun SetupTab(store: SettingsAndMemoryStore, onToggleOverlay: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = ObsidianBg),
             modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
-            Text("Save Settings", fontWeight = FontWeight.Bold)
+            Text("Save Encrypted Settings", fontWeight = FontWeight.Bold)
         }
 
         if (savedBanner) {
-            Text("Settings saved cleanly!", color = StatusGreen, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Text("Encrypted & saved cleanly!", color = StatusGreen, fontWeight = FontWeight.Medium, fontSize = 13.sp)
         }
 
         HorizontalDivider(color = BorderSubtle)
+
+        // Google Play Data Safety & Privacy Controls
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { showPrivacyDialog = true },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(14.dp), tint = StatusGreen)
+                Spacer(Modifier.width(5.dp))
+                Text("Privacy & Vault", fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = { showWipeConfirm = true },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRed),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Wipe All Data", fontSize = 12.sp)
+            }
+        }
 
         // Flagship NGI Business Showcase Card
         Card(
